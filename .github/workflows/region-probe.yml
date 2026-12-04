@@ -1,0 +1,11 @@
+# Temporary: does YouTube Music give songs to a signed-out search from outside Korea?
+name: Region probe
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I .github/region-probe.py
