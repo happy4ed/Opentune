@@ -109,6 +109,10 @@ class DesktopShots {
         shoot("desktop-search", 1400, 1000, 10_000) {
             DesktopTheme { Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) { SearchPage("", {}, 0, {}, {}) } }
         }
+        // A search run, as it comes back where YouTube Music lists no songs to a signed-out search (or does).
+        shoot("desktop-search-results", 1400, 1000, 12_000) {
+            DesktopTheme { Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) { SearchPage(System.getProperty("opentune.query") ?: "아이유 좋은날", {}, 1, {}, {}) } }
+        }
         shoot("desktop-settings", 1600, 1000, 4_000) {
             DesktopTheme {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {

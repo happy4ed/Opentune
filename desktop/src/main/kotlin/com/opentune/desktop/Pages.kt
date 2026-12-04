@@ -7,6 +7,7 @@ import com.opentune.data.model.SearchResult
 import com.opentune.data.model.ShelfItem
 import com.opentune.data.model.Song
 import com.opentune.data.podcasts.PodcastParser
+import kotlinx.coroutines.async
 
 /** What the desktop pages show, from YouTube Music through the shared client. */
 object Pages {
@@ -60,6 +61,32 @@ object Pages {
     suspend fun search(query: String): List<Song> =
         songsIn(InnertubeParser.parseSearchPage(Innertube.search(query, SearchFilter.SONGS.params)).rows)
             .ifEmpty { songsIn(InnertubeParser.parseSearchPage(Innertube.search(query)).rows) }
+
+    /** What a search found: its songs, and the artists, albums and playlists that came with them. */
+    data class Found(val songs: List<Song>, val cards: List<ShelfItem>, val videos: List<Song> = emptyList())
+
+    /**
+     * Songs for [query], and the artists, albums and playlists of the mixed page beside them, as
+     * the phone's search shows them. Where YouTube Music lists no songs to someone signed out (it
+     * does that in some countries, Korea among them, while still listing the albums and artists),
+     * the cards are what there is to open and play.
+     */
+    suspend fun find(query: String): Found = kotlinx.coroutines.coroutineScope {
+        val filtered = async { songsIn(InnertubeParser.parseSearchPage(Innertube.search(query, SearchFilter.SONGS.params)).rows) }
+        val mixed = InnertubeParser.parseSearchPage(Innertube.search(query)).rows
+        val songs = filtered.await().ifEmpty { songsIn(mixed) }
+        // No songs: its videos, which do play at once (often covers and live clips rather than the record).
+        val videos = if (songs.isNotEmpty()) emptyList() else runCatching {
+            songsIn(InnertubeParser.parseSearchPage(Innertube.search(query, SearchFilter.VIDEOS.params), includeVideos = true).rows)
+        }.getOrDefault(emptyList())
+        Found(songs, cardsIn(mixed), videos)
+    }
+
+    /** The artists, albums, playlists and podcasts among search rows, as cards that open. Episodes have no page here. */
+    internal fun cardsIn(rows: List<SearchResult>): List<ShelfItem> = rows.mapNotNull { (it as? SearchResult.Browse)?.item }
+        .filterNot { it.browseId.startsWith("MPED") }
+        .map { ShelfItem(it.title, it.subtitle, it.thumbnailUrl, videoId = null, browseId = it.browseId, explicit = it.explicit) }
+        .distinctBy { it.browseId }
 
     /** The songs behind a card: an album or playlist's tracks, an artist's top songs, a podcast's episodes. */
     suspend fun songsOf(browseId: String): List<Song> {

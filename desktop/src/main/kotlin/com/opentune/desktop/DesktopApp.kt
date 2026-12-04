@@ -373,7 +373,7 @@ private const val MATERIAL_PAGE_ALPHA = 0.45f
  */
 @Composable
 internal fun SearchPage(query: String, onQuery: (String) -> Unit, searches: Int, onSearch: () -> Unit, onOpenAny: (Any) -> Unit) {
-    var results by remember { mutableStateOf<List<Song>?>(null) }
+    var results by remember { mutableStateOf<Pages.Found?>(null) }
     var searching by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var shownFor by remember { mutableStateOf("") }
@@ -384,7 +384,7 @@ internal fun SearchPage(query: String, onQuery: (String) -> Unit, searches: Int,
         AppSettings.addRecentSearch(q)
         searching = true
         failed = false
-        runCatching { Pages.search(q) }.onSuccess { results = it; shownFor = q }.onFailure { failed = true }
+        runCatching { Pages.find(q) }.onSuccess { results = it; shownFor = q }.onFailure { failed = true }
         searching = false
     }
     // Cleared: back to browsing.
@@ -407,13 +407,32 @@ internal fun SearchPage(query: String, onQuery: (String) -> Unit, searches: Int,
                 }
                 if (recentSearches.isEmpty() && moods.isEmpty()) item(key = "hint") { Message("Find something to play", "Type a song or an artist and press Enter.", icon = Icons.Rounded.Search) }
             }
-            found.isEmpty() -> item(key = "none") { Message("No results for “$shownFor”", "Try different words.", icon = Icons.Rounded.SearchOff) }
+            found.songs.isEmpty() && found.cards.isEmpty() && found.videos.isEmpty() -> item(key = "none") { Message("No results for “$shownFor”", "Try different words.", icon = Icons.Rounded.SearchOff) }
+            found.songs.isEmpty() -> {
+                // No song rows (YouTube Music lists none to a signed-out search in some countries),
+                // but its artists and albums open to theirs.
+                item(key = "cards-hint") {
+                    Text(
+                        "YouTube Music didn't list songs for this search here. Open an album, playlist or artist to play its songs.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = GUTTER),
+                    )
+                }
+                if (found.cards.isNotEmpty()) item(key = "cards") { ShelfRow(Pages.Shelf("Artists, albums and playlists", found.cards), onOpenAny) }
+                if (found.videos.isNotEmpty()) {
+                    item(key = "videos-head") {
+                        Text("Videos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = GUTTER, vertical = 4.dp))
+                    }
+                    tracks(found.videos)
+                }
+            }
             else -> {
-                item(key = "top") { TopResult(found) }
+                item(key = "top") { TopResult(found.songs) }
                 item(key = "all-head") {
                     Text("Songs", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = GUTTER, vertical = 4.dp))
                 }
-                tracks(found)
+                tracks(found.songs)
+                if (found.cards.isNotEmpty()) item(key = "cards") { ShelfRow(Pages.Shelf("Artists, albums and playlists", found.cards), onOpenAny) }
             }
         }
     }
