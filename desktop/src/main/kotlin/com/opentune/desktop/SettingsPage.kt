@@ -69,7 +69,7 @@ import com.opentune.data.subsonic.Subsonic
 import kotlinx.coroutines.launch
 
 /** The groups of settings, in the bar at the top and down the page. */
-private enum class Group(val label: String) { LOOK("Look"), PLAYBACK("Playback"), SOURCES("Sources"), SOUND("Equalizer"), LYRICS("Lyrics"), ACCOUNTS("Accounts"), SERVER("Your server"), ABOUT("About") }
+private enum class Group(val label: String) { LOOK("Look"), PLAYBACK("Playback"), SOURCES("Sources"), SOUND("Equalizer"), LYRICS("Lyrics"), ACCOUNTS("Accounts"), SERVER("Your server"), NETWORK("Network"), ABOUT("About") }
 
 /**
  * Settings, grouped into cards down a centred column, with a bar of the
@@ -105,6 +105,7 @@ internal fun SettingsPage() {
                             Group.LYRICS -> LyricsSection()
                             Group.ACCOUNTS -> ConnectedSection()
                             Group.SERVER -> ServerSection()
+                            Group.NETWORK -> NetworkSection()
                             Group.ABOUT -> Section("About") {
                                 Text("OpenTune ${BuildConfig.VERSION_NAME} for computers", style = MaterialTheme.typography.bodyLarge)
                                 Text(
@@ -146,7 +147,7 @@ private val GROUP_BAR = 56.dp
 private fun Modifier.column(): Modifier = this.padding(horizontal = 32.dp).widthIn(max = 880.dp).fillMaxWidth()
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
@@ -434,7 +435,7 @@ private fun SignatureServiceRow(current: String) {
 /** A setting's name over a row of chips, one per choice. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Choices(title: String, choices: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit) {
+internal fun <T> Choices(title: String, choices: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit) {
     Text(title)
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         choices.forEach { c -> FilterChip(c == selected, { onPick(c) }, label = { Text(label(c)) }) }

@@ -50,7 +50,7 @@ object FirstPartyAddonAuth {
     private fun aliasFor(origin: String) = if (origin == WORKER_ORIGIN) ALIAS else "$ALIAS.${origin.removePrefix("https://")}"
     private val mutexes = ConcurrentHashMap<String, Mutex>()
     private lateinit var dir: File
-    private val http by lazy { OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+    private val http by lazy { OkHttpClient.Builder().apply(com.opentune.data.Http.configure).followRedirects(false).followSslRedirects(false)
         .callTimeout(25, TimeUnit.SECONDS).build() }
     private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private val blockedUntil = ConcurrentHashMap<String, Long>()

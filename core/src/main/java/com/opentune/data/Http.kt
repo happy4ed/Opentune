@@ -126,7 +126,15 @@ object Http {
         }
     }
 
-    val client: OkHttpClient = OkHttpClient.Builder()
+    /**
+     * What a platform adds to every client the app builds: on computers, the proxy, its sign-in and
+     * the certificates the network settings trust. Set once at start-up, before [client] is first used;
+     * on the phone it stays empty and the system's own proxy and certificates apply.
+     */
+    @Volatile var configure: (OkHttpClient.Builder) -> Unit = {}
+
+    val client: OkHttpClient by lazy { OkHttpClient.Builder()
+        .apply(configure)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
@@ -134,5 +142,5 @@ object Http {
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
         .addInterceptor(namedForWikimedia)
         .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
-        .build()
+        .build() }
 }

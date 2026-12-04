@@ -17,6 +17,8 @@ import java.io.File
 internal val appContext by lazy { android.content.Context(File(System.getProperty("user.home"), ".opentune")) }
 
 fun main(args: Array<String>) {
+    // Behind a company proxy: the system's proxy settings and certificate store, before any connection.
+    Network.start(File(System.getProperty("user.home"), ".opentune"))
     if ("--self-check" in args) return selfCheck()
     // The shared settings and music server, as the phone starts them.
     AppSettings.init(appContext)

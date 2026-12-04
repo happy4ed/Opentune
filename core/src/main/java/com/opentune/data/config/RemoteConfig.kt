@@ -102,7 +102,7 @@ object RemoteConfig {
     private var prefs: android.content.SharedPreferences? = null
     private val mutex = Mutex()
     private var lastAttempt = 0L
-    private val client by lazy { OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false).callTimeout(8, TimeUnit.SECONDS).build() }
+    private val client by lazy { OkHttpClient.Builder().apply(com.opentune.data.Http.configure).cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false).callTimeout(8, TimeUnit.SECONDS).build() }
     fun init(context: Context) {
         prefs = context.getSharedPreferences("remote_config", 0)
         val p = prefs!!

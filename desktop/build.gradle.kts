@@ -266,6 +266,8 @@ tasks.test {
 compose.desktop {
     application {
         mainClass = "com.opentune.desktop.MainKt"
+        // Follow the system's proxy settings, as on a company network (see NetworkSetup.kt).
+        jvmArgs("-Djava.net.useSystemProxies=true")
         nativeDistributions {
             // What each system's own installer tools make; the AppImage and the portable zip are wrapped
             // around createDistributable's app image by CI (see packaging/appimage.sh).
@@ -277,6 +279,9 @@ compose.desktop {
             vendor = "OpenTune"
             // What jlink's scan suggests, plus scripting for Rhino, java.sql for the library and EC ciphers for HTTPS.
             modules("java.instrument", "java.management", "java.net.http", "java.scripting", "java.sql", "jdk.crypto.ec", "jdk.dynalink", "jdk.httpserver", "jdk.jfr", "jdk.unsupported")
+            // Windows' certificate store ("Windows-ROOT"), for a company proxy's own root certificate
+            // (see NetworkSetup.kt). The module exists only in a Windows runtime, which builds the Windows installers.
+            if (System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)) modules("jdk.crypto.mscapi")
             macOS {
                 iconFile.set(project.file("packaging/icons/AppIcon.icns"))
                 bundleID = "com.opentune.desktop"

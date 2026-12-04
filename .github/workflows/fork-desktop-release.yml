@@ -1,0 +1,151 @@
+# This fork's desktop builds with network settings for company networks (proxy, proxy sign-in,
+# company certificates; Settings › Network). Builds Windows x64 and Linux x86_64, tests the network
+# settings against a pretend company network, and publishes a GitHub release of this fork.
+# Run by hand: Actions > Fork desktop release > Run workflow, with a new tag such as v1.1.0-proxy.1.
+#
+# Windows on ARM runs the x64 build through Windows' own x64 emulation: FFmpeg, which plays the
+# audio, has no Windows ARM64 natives (org.bytedeco:ffmpeg windows-arm64 isn't published).
+name: Fork desktop release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: New release tag, e.g. v1.1.0-proxy.1
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-desktop-release-${{ github.event.inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            tasks: :desktop:packageDeb :desktop:packageRpm
+          - os: windows-latest
+            tasks: :desktop:packageMsi :desktop:packageExe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      TAG: ${{ github.event.inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag
+        shell: bash
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::Tag must look like v1.1.0-proxy.1"; exit 1; }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # The build includes the Android modules, which need the SDK to configure.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;36.0.0
+      - uses: gradle/actions/setup-gradle@v4
+      - name: RPM tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      # The network settings against a pretend company network: a proxy that wants a sign-in and
+      # inspects HTTPS with its own root, and a plain proxy. Also draws the settings card's states.
+      # On Windows this also reads Windows' own certificate store.
+      - name: Network settings test
+        shell: bash
+        run: |
+          set -euo pipefail
+          corp="$RUNNER_TEMP/corpnet"
+          desktop/src/test/corpnet/make-certs.sh "$corp"
+          py=$(command -v python3 || command -v python)
+          "$py" -I desktop/src/test/corpnet/corpnet.py "$corp" > "$corp/proxy.log" 2>&1 &
+          for i in $(seq 1 50); do grep -q ready "$corp/proxy.log" && break; sleep 0.2; done
+          export OPENTUNE_CORPNET="$corp"
+          if [ "$RUNNER_OS" = Linux ]; then shots=(--tests 'com.opentune.desktop.NetworkShots' -Dopentune.shots="$RUNNER_TEMP/shots"); else shots=(); fi
+          ./gradlew --no-daemon :desktop:test --tests 'com.opentune.desktop.NetworkScenarioTest' "${shots[@]}"
+          cat "$corp/proxy.log"
+          grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' desktop/build/test-results/test/TEST-*Network*.xml
+          ! grep -h 'skipped="1"' desktop/build/test-results/test/TEST-*Network*.xml
+      - name: Network settings pictures
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: network-settings-pictures
+          path: ${{ runner.temp }}/shots/*.png
+
+      - name: Installers
+        shell: bash
+        run: ./gradlew --no-daemon ${{ matrix.tasks }} :desktop:createDistributable
+      # The packaged app on its own trimmed runtime: FFmpeg, GraalJS and SQLite must load there too.
+      - name: Packaged app self-check
+        if: runner.os == 'Linux'
+        run: desktop/build/compose/binaries/main/app/OpenTune/bin/OpenTune --self-check
+      - name: Name the files
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/desktop" && mkdir -p "$out"
+          bin=desktop/build/compose/binaries/main
+          case "$RUNNER_OS" in
+            Linux)
+              cp "$bin"/deb/*.deb "$out/OpenTune-$TAG-linux-amd64.deb"
+              cp "$bin"/rpm/*.rpm "$out/OpenTune-$TAG-linux-x86_64.rpm"
+              tar -C "$bin/app" -czf "$out/OpenTune-$TAG-linux-x86_64-portable.tar.gz" OpenTune
+              ;;
+            Windows)
+              cp "$bin"/msi/*.msi "$out/OpenTune-$TAG-windows-x64.msi"
+              cp "$bin"/exe/*.exe "$out/OpenTune-$TAG-windows-x64-setup.exe"
+              pwsh -NoProfile -Command "Compress-Archive -Path '$bin/app/OpenTune' -DestinationPath '$out/OpenTune-$TAG-windows-x64-portable.zip'"
+              ;;
+          esac
+          ls -la "$out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ runner.os }}
+          path: ${{ runner.temp }}/desktop/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: files
+          merge-multiple: true
+      - name: Checksums
+        run: cd files && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          Unofficial build of OpenTune for computers from this fork (${GITHUB_REPOSITORY}), based on [justshivv/Opentune](https://github.com/justshivv/Opentune) at ${GITHUB_SHA:0:7}.
+
+          **What's new: Settings › Network**, for company networks
+          - Follows the system's proxy by itself (Windows settings, automatic configuration script where Java can read it, HTTPS_PROXY), or a proxy you enter (HTTP or SOCKS5, with exceptions).
+          - Proxy sign-in (Basic). Windows sign-in proxies (NTLM, Kerberos) aren't supported.
+          - Trusts the certificates Windows (or Linux) has, including ones your company installed; add a company certificate file, or trust the one a test finds after checking its SHA-256 fingerprint with IT.
+          - Connection test that says what stood in the way: proxy sign-in, an untrusted certificate, or no connection.
+
+          **Downloads**
+          - Windows (x64, and Windows on ARM through Windows' x64 emulation): \`-windows-x64-setup.exe\`, \`.msi\`, or \`-portable.zip\`
+          - Linux x86_64: \`.deb\`, \`.rpm\`, or \`-portable.tar.gz\`
+          - SHA256SUMS.txt lists each file's checksum.
+
+          The installers aren't code-signed, so Windows SmartScreen may warn before running them.
+          Last.fm and Discord need your own keys in this build (Settings › Accounts).
+          EOF
+          gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "OpenTune $TAG (fork: company network settings)" --notes-file notes.md
