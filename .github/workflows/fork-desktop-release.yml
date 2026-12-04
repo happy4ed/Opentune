@@ -63,7 +63,8 @@ jobs:
           set -euo pipefail
           corp="$RUNNER_TEMP/corpnet"
           desktop/src/test/corpnet/make-certs.sh "$corp"
-          py=$(command -v python3 || command -v python)
+          # On Windows, python3 can be the Store alias that runs nothing.
+          py=$(command -v python || command -v python3)
           "$py" -I desktop/src/test/corpnet/corpnet.py "$corp" > "$corp/proxy.log" 2>&1 &
           for i in $(seq 1 50); do grep -q ready "$corp/proxy.log" && break; sleep 0.2; done
           export OPENTUNE_CORPNET="$corp"
